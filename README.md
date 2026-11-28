@@ -55,4 +55,4 @@ GEMINI_API_KEY=your_key npm start   # local server on http://localhost:8788; omi
 - `src/App.tsx`, `src/style.css`: interface.
 - `_worker.js`: Cloudflare Pages worker with the Gemini proxy and its safeguards.
 - `build.mjs`, `serve.mjs`, `index.html`: build and local server.
-- `src/fonts/`: Noto Serif Display and Noto Sans (SIL Open Font License), self-hosted.
+- `src/fonts/`: Noto Serif Display and Noto Sans, self-hosted under the SIL Open Font License 1.1. License texts and copyright notices are in `src/fonts/OFL-NotoSans.txt` and `src/fonts/OFL-NotoSerifDisplay.txt`; see `src/fonts/FONTS.md`. The license covers the font files only.
