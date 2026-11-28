@@ -1,0 +1,18 @@
+{
+  "name": "hawa-sahi",
+  "version": "1.0.0",
+  "description": "Replan a family's day around today's air quality band. PromptWars Challenge 06.",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && node serve.mjs"
+  },
+  "dependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.21.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^7.0.2"
+  }
+}

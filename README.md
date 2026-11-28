@@ -1,0 +1,58 @@
+# Hawa Sahi (हवा सही)
+
+PromptWars Challenge 06, Urban Air Quality Assistant.
+
+Live app (no login): https://hawa-sahi.pages.dev/
+
+A family types its actual day in English or Hinglish. Hawa Sahi hands the same day back, rebuilt around today's air quality band, with a one-line reason and a source for every change.
+
+## What it does
+- Reads a plain-words routine into timed activities, for example "shaam 5 baje kids ka cricket park mein". A built-in reader always works. Optional Gemini reading is available when the server has a key.
+- Takes today's National AQI band from the user (a band, plus optionally the number, source and time). The app shows it as the user's own entry and says Hawa Sahi has not verified it. The sample day is labelled "Illustrative sample. Not a live reading."
+- Replans the day: MOVED, SWAPPED, TRIMMED, KEPT or LOCKED, each with a reason and a source tag (S1 to S3).
+- "I can't change this" locks an activity. The plan rebuilds around it and keeps your edits.
+- Household constraints are set up front: vulnerable members, work from home possible, metro or bus available, cooking on wood, coal, dung or kerosene. These stop it from suggesting something the family cannot do.
+- Keeps **exposure** (what the family breathes) separate from **emissions** (what the family puts out). The summary counts them separately and says staying indoors changes exposure, not the city's pollution.
+- Shows indoor-air advice taken from the advisories.
+
+## What it does not do
+- It does not fetch a live AQI. The band is typed or picked by the user.
+- It never calculates, forecasts, converts or invents an AQI, and it gives no health score. The summary shows counts of choices only.
+- It is general guidance, not medical advice.
+- The Hinglish keyword reader is not exhaustive. The user can fix anything it gets wrong in the "How I read your day" rows.
+
+## Sources
+- S1: Delhi AQI health advisory, https://aqi.delhi.gov.in/health
+- S2: NCDC advisory on air pollution and health, https://ncdc.mohfw.gov.in/uploads/pdf/air6.pdf
+- S3: WHO, household air pollution and health, https://www.who.int/news-room/fact-sheets/detail/household-air-pollution-and-health
+
+The rules in `src/engine.ts` are written from these: category advice, avoiding morning and late-evening hours, ventilating between 12 and 4, wet mopping, no incense or coils in closed rooms, N95 or N99 masks as optional and fit-dependent, clean cooking fuels.
+
+## How the GenAI layer works
+- Gemini only reads and rewords. It never chooses the band, writes numbers or decides what to change. The advisory rules do that.
+- Two jobs: (1) turn the routine text into timed activities, (2) reword each explanation in the family's own voice.
+- The browser calls same-origin `/api/status`, `/api/read` and `/api/explain`. The key lives only on the server as the `GEMINI_API_KEY` secret. No key is typed into or stored by the page.
+- The server uses fixed prompts, treats the routine as data, caps the request body at 8 KB, checks that the request Origin matches the host, validates every field against a fixed schema, repeats are dropped only when the minute and label are identical, and rejects any rewrite that changes a digit.
+- Soft in-memory rate limits: 8 requests per IP per 10 minutes and 150 per day per server instance. These are not a hard global cap.
+- If the key is missing, the quota is used up or a call fails, the app falls back to the built-in reader and says so.
+- Model: `gemini-3.5-flash-lite`. The Gemini API free tier may use submitted text to improve Google's products, and the page says this next to the toggle. The deployment uses a key on a project with no billing account.
+
+## Run it
+Needs Node 18 or newer.
+
+```
+npm install
+npm run build        # writes dist/
+GEMINI_API_KEY=your_key npm start   # local server on http://localhost:8788; omit the key to run with AI off
+```
+
+## Deploy (Cloudflare Pages, free)
+`dist/` is a Pages "advanced mode" bundle: `_worker.js` serves `/api/*` and static files. Upload the contents of `dist/` (direct upload or a zipped `dist`) to a Pages project, then add `GEMINI_API_KEY` as an encrypted secret and redeploy. Without the secret, `/api/status` returns `{"enabled":false}` and the app runs on the built-in reader.
+
+## Layout
+- `src/engine.ts`: reader, classifier and rule-based replanner. No network, deterministic.
+- `src/ai.ts`: client for the optional Gemini proxy.
+- `src/App.tsx`, `src/style.css`: interface.
+- `_worker.js`: Cloudflare Pages worker with the Gemini proxy and its safeguards.
+- `build.mjs`, `serve.mjs`, `index.html`: build and local server.
+- `src/fonts/`: Noto Serif Display and Noto Sans (SIL Open Font License), self-hosted.
