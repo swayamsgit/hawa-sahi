@@ -56,3 +56,10 @@ GEMINI_API_KEY=your_key npm start   # local server on http://localhost:8788; omi
 - `_worker.js`: Cloudflare Pages worker with the Gemini proxy and its safeguards.
 - `build.mjs`, `serve.mjs`, `index.html`: build and local server.
 - `src/fonts/`: Noto Serif Display and Noto Sans, self-hosted under the SIL Open Font License 1.1. License texts and copyright notices are in `src/fonts/OFL-NotoSans.txt` and `src/fonts/OFL-NotoSerifDisplay.txt`; see `src/fonts/FONTS.md`. The license covers the font files only.
+
+## v6 additions
+
+- **Now** page: live temperature, weather and a modelled air quality estimate for any city (Open-Meteo, CC BY 4.0, air quality from Copernicus CAMS). It is shown on the US AQI scale and is clearly marked as not India's CPCB National AQI. It is never used to set the plan's band.
+- **Bands**, **Diary** (plans saved on-device) and **About** pages.
+- Add the plan to a calendar (.ics with 10 minute reminders), share on WhatsApp, two more sample days.
+- New body font (Atkinson Hyperlegible), small wind loading animation, sticky sidebar fix.
