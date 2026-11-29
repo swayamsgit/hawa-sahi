@@ -23,7 +23,8 @@ export const BANDS: Band[] = [
 // Looks a typed official reading up in CPCB's published category ranges. It never derives an index.
 export function bandFromReading(n: number): Band | null {
     if (!Number.isFinite(n) || n < 0 || n > 500) return null;
-    return BANDS.find(b => n >= b.lo && n <= b.hi) ?? null;
+    // Whole-number ranges in the published table leave gaps such as 50.5, so compare against each band's upper edge.
+    return BANDS.find(b => n <= b.hi) ?? null;
 }
 
 export const SOURCES: Record<string, { label: string; url: string; what: string }> = {
@@ -45,10 +46,10 @@ export function classify(text: string): { cat: Cat; mode: Mode; locked: boolean 
     let mode: Mode = 'none';
     if (/scooter|activa|bike|motorcycle|two.?wheeler|moped/.test(t)) mode = 'two';
     else if (/\bcar\b|drive|driving|\bcab\b|taxi/.test(t)) mode = 'car';
-    else if (/metro|\bbus\b|train|local/.test(t)) mode = 'transit';
+    else if (/metro|\bbus\b|train|local (train|bus)/.test(t)) mode = 'transit';
     else if (/\bauto\b|rickshaw|rikshaw/.test(t)) mode = 'auto';
     else if (/\bwalk/.test(t)) mode = 'walk';
-    const locked = /can'?t change|cannot change|can not change|fixed|mandatory|compulsory|zaroori|nahi badal|nahi ho sakta|must|no choice|has to|hona hi/.test(t);
+    const locked = /can'?t change|cannot change|can not change|fixed|mandatory|compulsory|zaroori|nahi badal|nahi ho sakta|\bmust\b|no choice|has to|hona hi/.test(t);
     let cat: Cat = 'other';
     if (/school|drop.?off|pick.?up|bachch|bacch|kids? to|tuition/.test(t)) cat = 'school';
     else if (/market|sabzi|sabji|mandi|kirana|grocer|chemist|dawai|medical store|shopping|bazaar|bazar|errand|vegetable/.test(t)) cat = 'errand';
@@ -114,9 +115,10 @@ export function replan(acts: Activity[], band: Band, hh: Household): PlanItem[] 
         switch (a.cat) {
             case 'outdoor': {
                 if (b <= 1 && !(b === 1 && hh.vulnerable)) { items.push({ ...base, why: 'Air is in a range where the advisory asks nothing special of the general population.', src: ['S2'] }); break; }
+                // A lock wins over every outdoor change: the activity stays where the family put it, with advice for doing it.
+                if (a.locked) { items.push(lock(base, b >= 3 ? 'The advisory says avoid outdoor physical exertion on days like this, so keep it as short and light as you can.' : 'The advisory asks for less strenuous outdoor exertion at this level, so keep it light.', ['S2'])); break; }
                 if (b === 1) { items.push({ ...base, status: 'TRIMMED', afterText: `${a.text}, lighter and shorter`, why: 'For vulnerable family members the advisory asks for less prolonged or strenuous outdoor exertion.', src: ['S2'], tags: ['exposure'] }); break; }
                 if (b === 2 && !hh.vulnerable) { items.push({ ...base, status: 'TRIMMED', afterText: `${a.text}, shorter and less strenuous`, why: 'At Moderate the advisory asks the general population to do less prolonged or strenuous outdoor exertion.', src: ['S2'], tags: ['exposure'] }); break; }
-                if (a.locked) { items.push(lock(base, 'The advisory says avoid outdoor physical exertion on days like this, so keep it as short and light as you can.', ['S2'])); break; }
                 const late = inWorstHours(a.minutes);
                 const why = b === 2 ? 'At Moderate the advisory asks vulnerable people to avoid prolonged or strenuous outdoor exertion.' : late ? 'On Poor to Severe days the advisory says avoid outdoor physical exertion, especially in the morning and late evening.' : 'On Poor to Severe days the advisory says avoid outdoor physical exertion.';
                 items.push({ ...base, status: 'MOVED', afterText: indoorSwap(a.text), why, src: ['S2'], tags: ['exposure'] });

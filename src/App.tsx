@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BANDS, SAMPLE, SOURCES, bandFromReading, fmt, homeHacks, parseRoutine, replan, summarize } from './engine';
 import type { Activity, Band, Cat, Household, PlanItem } from './engine';
+import { buildIcs, fromTime, planText, toTime, todayStr, usCat } from './util';
 import { PROXY_URL, aiAvailable, explainWithAI, readRoutineWithAI } from './ai';
 
 const CAT_LABEL: Record<Cat, string> = { school: 'School', errand: 'Errand', outdoor: 'Outdoor play or exercise', cook: 'Cooking', clean: 'Cleaning', commute: 'Travel', work: 'Fixed work', worship: 'Puja with incense or coil', other: 'Other' };
-const toTime = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-const fromTime = (s: string) => { const [h, m] = s.split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const CAT_ICON: Record<Cat, string> = { school: 'Sc', errand: 'Er', outdoor: 'Ou', cook: 'Ck', clean: 'Cl', commute: 'Tr', work: 'Wk', worship: 'Pj', other: '··' };
 const ICON_D: Record<Cat, string> = {
     school: 'M4 8l8-4 8 4-8 4zM7 10.5V15c0 1.5 2.2 3 5 3s5-1.5 5-3v-4.5',
@@ -30,7 +29,7 @@ async function copyText(t: string): Promise<boolean> {
 function Ring({ band, sample }: { band: Band | null; sample: boolean }) {
     const r = 54, C = 2 * Math.PI * r, seg = C / 6;
     return <div className="ap-ring" role="img" aria-label={band ? `${band.name}, AQI ${band.lo} to ${band.hi}` : 'No band picked'}>
-        <svg viewBox="0 0 140 140">
+        <svg viewBox="0 0 140 140" aria-hidden="true">
             <g transform="rotate(-90 70 70)">
                 {BANDS.map(b => <circle key={b.i} cx="70" cy="70" r={r} fill="none" stroke={BAND_COLOR[b.i]} strokeWidth={band?.i === b.i ? 16 : 10} strokeDasharray={`${seg - 5} ${C - seg + 5}`} strokeDashoffset={-b.i * seg} opacity={!band || band.i === b.i ? 1 : .3} style={{ transition: 'all .35s' }} />)}
             </g>
@@ -77,7 +76,7 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (v
 }
 
 function SrcTags({ src }: { src: string[] }) {
-    return <>{src.map(s => <a key={s} className="hs-src" href={SOURCES[s].url} target="_blank" rel="noreferrer" title={SOURCES[s].label}>{s}</a>)}</>;
+    return <>{src.map(s => <a key={s} className="hs-src" href={SOURCES[s].url} target="_blank" rel="noopener noreferrer" title={SOURCES[s].label}>{s}</a>)}</>;
 }
 
 function Row({ p, onLock }: { p: PlanItem; onLock: (id: string) => void }) {
@@ -99,7 +98,6 @@ function Row({ p, onLock }: { p: PlanItem; onLock: (id: string) => void }) {
 type Tab = 'day' | 'now' | 'air' | 'plan' | 'home' | 'bands' | 'diary' | 'about';
 const Wind = () => <span className="hs-wind" aria-hidden="true"><i /><i /><i /><i /></span>;
 const WMO: Record<number, string> = { 0: 'Clear sky', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Rime fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 80: 'Rain showers', 81: 'Rain showers', 82: 'Violent showers', 95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Thunderstorm with hail' };
-const usCat = (n: number) => n <= 50 ? ['Good', 0] : n <= 100 ? ['Moderate', 2] : n <= 150 ? ['Unhealthy for sensitive groups', 3] : n <= 200 ? ['Unhealthy', 4] : n <= 300 ? ['Very unhealthy', 4] : ['Hazardous', 5];
 interface Place { name: string; admin1?: string; country?: string; latitude: number; longitude: number }
 interface Live { place: string; at: string; aqi: number | null; pm25: number | null; pm10: number | null; temp: number | null; feels: number | null; hum: number | null; wind: number | null; code: number | null; hours: { t: string; v: number }[] }
 const SAMPLES: { l: string; t: string; b: number; h: Household }[] = [
@@ -107,15 +105,6 @@ const SAMPLES: { l: string; t: string; b: number; h: Household }[] = [
     { l: 'Work-from-home day', t: '8 am jhadu pocha\n10 am work from home, can\'t change\n1 pm lunch cooking\n5:30 pm evening walk park mein\n7 pm dinner banana', b: 4, h: { vulnerable: false, wfh: true, transit: false, biomass: false } },
 ];
 interface Entry { d: string; band: number; changed: number; kept: number; locked: number }
-const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-function planText(band: Band, plan: PlanItem[]) { return `Hawa Sahi plan (${band.name} day)\n` + plan.map(p => `${fmt(p.before.minutes)} ${p.before.text} -> ${p.status === 'KEPT' || p.status === 'LOCKED' ? p.status.toLowerCase() : fmt(p.afterMinutes) + ' ' + p.afterText}`).join('\n'); }
-function buildIcs(band: Band, plan: PlanItem[]) {
-    const day = todayStr().replace(/-/g, ''), t = (m: number) => `${day}T${String(Math.floor(m / 60) % 24).padStart(2, '0')}${String(m % 60).padStart(2, '0')}00`;
-    const esc = (x: string) => x.replace(/[\\;,]/g, c => '\\' + c).replace(/\n/g, '\\n');
-    const ev = plan.map((p, i) => { const keep = p.status === 'KEPT' || p.status === 'LOCKED'; const m = keep ? p.before.minutes : p.afterMinutes; const title = keep ? p.before.text : p.afterText;
-        return ['BEGIN:VEVENT', `UID:hawa-${day}-${i}@hawa-sahi`, `DTSTAMP:${day}T000000Z`, `DTSTART:${t(m)}`, `DTEND:${t(m + 30)}`, `SUMMARY:${esc(title)}`, `DESCRIPTION:${esc(`Hawa Sahi, ${band.name} day. ${p.why || ''}`)}`, 'BEGIN:VALARM', 'TRIGGER:-PT10M', 'ACTION:DISPLAY', 'DESCRIPTION:Hawa Sahi', 'END:VALARM', 'END:VEVENT'].join('\r\n'); });
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hawa Sahi//EN', ...ev, 'END:VCALENDAR'].join('\r\n');
-}
 
 export function App() {
     const [text, setText] = useState('');
@@ -222,23 +211,38 @@ export function App() {
 
     const TABS: { k: typeof tab; l: string; d: string }[] = [{ k: 'day', l: 'Day', d: 'M4 6h16M4 12h16M4 18h10' }, { k: 'now', l: 'Now', d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2' }, { k: 'air', l: 'Air', d: 'M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7' }, { k: 'plan', l: 'Plan', d: 'M5 12l4 4 10-10' }, { k: 'home', l: 'Home', d: 'M4 11l8-7 8 7v9H4z' }, { k: 'bands', l: 'Bands', d: 'M5 20V10M10 20V5M15 20v-8M20 20V8' }, { k: 'diary', l: 'Diary', d: 'M6 3h12v18H6zM9 8h6M9 12h6' }, { k: 'about', l: 'About', d: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5' }];
     const [more, setMore] = useState(false);
-    const go = (k: typeof tab) => { setTab(k); setMore(false); window.scrollTo(0, 0); };
     const titles = { day: 'Your day', now: 'City right now', air: "Today's air", plan: 'Your plan', home: 'At home', bands: 'Know the bands', diary: 'My air diary', about: 'About Hawa Sahi' };
+    const go = (k: typeof tab) => { setTab(k); setMore(false); window.scrollTo(0, 0); };
+    const titleRef = React.useRef<HTMLHeadingElement>(null);
+    const firstRender = React.useRef(true);
+    // Screen reader and keyboard users: after a page change, update the tab title and move focus to the page heading.
+    useEffect(() => {
+        document.title = `${titles[tab]} | Hawa Sahi`;
+        if (firstRender.current) { firstRender.current = false; return; }
+        titleRef.current?.focus({ preventScroll: true });
+    }, [tab]);
+    useEffect(() => {
+        if (!more) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [more]);
     return <div className="ap" style={{ ['--bc' as string]: band ? BAND_COLOR[band.i] : '#8fbfb0' }}>
+        <a className="skip-link" href="#main" onClick={e => { e.preventDefault(); const m = document.getElementById("main"); m?.focus(); m?.scrollIntoView(); }}>Skip to main content</a>
         <aside className="ap-side">
-            <div className="ap-brand"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7" /></svg><span>Hawa Sahi</span><i lang="hi">हवा सही</i></div>
+            <div className="ap-brand"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7" /></svg><span>Hawa Sahi</span><i lang="hi">हवा सही</i></div>
             <Ring band={band} sample={prov === 'sample'} />
             <nav className="ap-nav" aria-label="Sections">
                 {TABS.map(t => <button key={t.k} type="button" className={`${tab === t.k ? 'on' : ''}${['home', 'bands', 'diary', 'about'].includes(t.k) ? ' sec' : ''}`} aria-current={tab === t.k ? 'page' : undefined} onClick={() => go(t.k)}>
-                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={t.d} /></svg><span>{t.l}</span>{t.k === 'plan' && built && <u />}</button>)}
-                <button type="button" className={`more${['home', 'bands', 'diary', 'about'].includes(tab) ? ' on' : ''}`} aria-expanded={more} onClick={() => setMore(m => !m)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" /></svg><span>More</span></button>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={t.d} /></svg><span>{t.l}</span>{t.k === 'plan' && built && <u />}</button>)}
+                <button type="button" className={`more${['home', 'bands', 'diary', 'about'].includes(tab) ? ' on' : ''}`} aria-expanded={more} aria-haspopup="true" onClick={() => setMore(m => !m)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" /></svg><span>More</span></button>
             </nav>
-            {more && <div className="ap-more" role="menu" onClick={() => setMore(false)}><div className="ap-sheet" onClick={e => e.stopPropagation()}>{TABS.filter(t => ['home', 'bands', 'diary', 'about'].includes(t.k)).map(t => <button key={t.k} type="button" role="menuitem" className={tab === t.k ? 'on' : ''} onClick={() => go(t.k)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={t.d} /></svg>{t.l}</button>)}</div></div>}
+            {more && <div className="ap-more" onClick={() => setMore(false)}><div className="ap-sheet" onClick={e => e.stopPropagation()}>{TABS.filter(t => ['home', 'bands', 'diary', 'about'].includes(t.k)).map(t => <button key={t.k} type="button" className={tab === t.k ? 'on' : ''} onClick={() => go(t.k)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={t.d} /></svg>{t.l}</button>)}</div></div>}
             <svg className="ap-sky" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"><polygon fill="#0a2a26" opacity=".55" points="0,70 0,40 25,40 25,26 55,26 55,38 90,38 90,18 120,18 120,34 165,34 165,22 200,22 200,36 235,36 235,12 270,12 270,32 300,32 300,70" /><polygon fill="#06201c" points="0,70 0,52 30,52 30,42 60,42 60,50 100,50 100,32 135,32 135,48 175,48 175,38 210,38 210,50 250,50 250,28 285,28 285,46 300,46 300,70" /><g fill="#ffd89a" opacity=".8"><rect x="104" y="38" width="3" height="3" /><rect x="116" y="38" width="3" height="3" /><rect x="254" y="34" width="3" height="3" /><rect x="264" y="40" width="3" height="3" /><rect x="180" y="44" width="3" height="3" /><rect x="34" y="47" width="3" height="3" /></g></svg>
             <p className="ap-tag">Don't just check the air. Replan your day around it.</p>
         </aside>
-        <div className="ap-main">
-            <header className="ap-bar"><h1>{titles[tab]}</h1><button type="button" className="ap-chip" onClick={() => go('air')} style={{ ['--bc' as string]: band ? BAND_COLOR[band.i] : '#cfd8d3' }}><i />{band ? band.name : 'Set band'}</button></header>
+        <main className="ap-main" id="main" tabIndex={-1}>
+            <header className="ap-bar"><h1 ref={titleRef} tabIndex={-1}>{titles[tab]}</h1><button type="button" className="ap-chip" onClick={() => go('air')} style={{ ['--bc' as string]: band ? BAND_COLOR[band.i] : '#cfd8d3' }}><i />{band ? band.name : 'Set band'}</button></header>
 
             {tab === 'day' && <section className="ap-sec">
                 <p className="ap-hi"><Mascot i={band ? band.i : null} /><span><b>Namaste, main Hawa.</b> Aaj ka din batao, hawa ke hisaab se badal denge.</span></p>
@@ -279,12 +283,12 @@ export function App() {
                 </>}
                 {choices.length > 0 && <div style={{ marginTop: 10 }}><p className="ap-fine">Not the right place? Try another match:</p>{choices.map(c => <button key={`${c.latitude},${c.longitude}`} type="button" className="ap-ghost" onClick={() => { void loadPlace(c); }}>{[c.name, c.admin1, c.country].filter(Boolean).join(', ')}</button>)}</div>}
                 {!live && !liveBusy && !liveErr && <p className="ap-fine">Nothing is loaded yet. Your city name stays on this device.</p>}
-                <p className="ap-fine">Data: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0, free non-commercial use), air quality from Copernicus CAMS. Official India readings: <a href="https://app.cpcbccr.com/AQI_India/" target="_blank" rel="noreferrer">CPCB AQI page</a>.</p>
+                <p className="ap-fine">Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> (CC BY 4.0, free non-commercial use), air quality from Copernicus CAMS. Official India readings: <a href="https://app.cpcbccr.com/AQI_India/" target="_blank" rel="noopener noreferrer">CPCB AQI page</a>.</p>
             </section>}
 
             {tab === 'air' && <section className="ap-sec">
                 <p className="ap-hi"><Mascot i={band ? band.i : null} /><span><b>{band ? HINGLISH[band.i] : 'Aaj ki hawa kaisi hai?'}</b> Official source se band copy karo.</span></p>
-                <p className="ap-lead">Copy today's band from an official source, such as the <a href="https://app.cpcbccr.com/AQI_India/" target="_blank" rel="noreferrer">CPCB AQI page</a> or <a href="https://aqi.delhi.gov.in/health" target="_blank" rel="noreferrer">Delhi AQI</a>. Hawa Sahi never calculates or invents an AQI and cannot check what you enter.</p>
+                <p className="ap-lead">Copy today's band from an official source, such as the <a href="https://app.cpcbccr.com/AQI_India/" target="_blank" rel="noopener noreferrer">CPCB AQI page</a> or <a href="https://aqi.delhi.gov.in/health" target="_blank" rel="noopener noreferrer">Delhi AQI</a>. Hawa Sahi never calculates or invents an AQI and cannot check what you enter.</p>
                 <div className="ap-bands" role="group" aria-label="National AQI category">
                     {BANDS.map(b => <button key={b.i} type="button" aria-pressed={band?.i === b.i} className={band?.i === b.i ? 'on' : ''} style={{ ['--bc' as string]: BAND_COLOR[b.i] }} onClick={() => { setBand(b); setReading(''); setProv('entered'); }}><i /><strong>{b.name}</strong><span>{b.lo}-{b.hi}</span></button>)}
                 </div>
@@ -310,19 +314,19 @@ export function App() {
                 </div>
                 <p className="ap-fine">{sum.exposure} {sum.exposure === 1 ? 'change is' : 'changes are'} about what you breathe. {sum.emissions} {sum.emissions === 1 ? 'is' : 'are'} about what the family puts out. Staying indoors changes your exposure, not the city's pollution. Counts of choices, not health scores.</p>
                 <Timeline plan={plan} />
-                <div className="ap-actions"><button type="button" className="ap-ghost" onClick={() => { const t = plan.map(p => `${fmt(p.before.minutes)} ${p.before.text} -> ${p.status === 'KEPT' || p.status === 'LOCKED' ? p.status.toLowerCase() : fmt(p.afterMinutes) + ' ' + p.afterText}`).join('\n'); void copyText(`Hawa Sahi plan (${band.name} day)\n${t}`).then(ok => setAiNote(ok ? 'Plan copied. Paste it into WhatsApp.' : 'Could not copy. Use Print instead.')); }}>Copy plan</button><button type="button" className="ap-ghost" onClick={() => { const t = `Hawa Sahi plan (${band.name} day)\n` + plan.map(p => `${fmt(p.before.minutes)} ${p.before.text} -> ${p.status === 'KEPT' || p.status === 'LOCKED' ? p.status.toLowerCase() : fmt(p.afterMinutes) + ' ' + p.afterText}`).join('\n'); if (navigator.share) void navigator.share({ title: 'Hawa Sahi plan', text: t }).catch(() => undefined); else void copyText(t).then(ok => setAiNote(ok ? 'Plan copied. Paste it into WhatsApp.' : 'Could not share.')); }}>Share</button><button type="button" className="ap-ghost" onClick={() => { window.open('https://wa.me/?text=' + encodeURIComponent(planText(band, plan)), '_blank', 'noopener'); }}>WhatsApp</button><button type="button" className="ap-ghost" onClick={() => { const u = URL.createObjectURL(new Blob([buildIcs(band, plan)], { type: 'text/calendar' })); const l = document.createElement('a'); l.href = u; l.download = 'hawa-sahi-plan.ics'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); setAiNote('Calendar file downloaded. Open it to add today\'s plan with 10-minute reminders.'); }}>Add to calendar</button><button type="button" className="ap-ghost" onClick={() => { const e: Entry = { d: todayStr(), band: band.i, changed: sum.moved + sum.swapped + sum.trimmed, kept: sum.kept, locked: sum.locked }; saveDiary([e, ...diary.filter(x => x.d !== e.d)].slice(0, 60)); setAiNote('Saved to your diary on this device.'); }}>Save to diary</button><button type="button" className="ap-ghost" onClick={() => window.print()}>Print</button><button type="button" className="ap-ghost" onClick={() => { setText(''); setBand(null); setReading(''); setActs([]); setBuilt(false); setDone({}); setAiNote(''); go('day'); }}>Start over</button>{aiOn && <button type="button" className="ap-ghost" disabled={busy} onClick={() => { void reword(); }}>Reword with Gemini</button>}</div>
+                <div className="ap-actions"><button type="button" className="ap-ghost" onClick={() => { void copyText(planText(band, plan)).then(ok => setAiNote(ok ? 'Plan copied. Paste it into WhatsApp.' : 'Could not copy. Use Print instead.')); }}>Copy plan</button><button type="button" className="ap-ghost" onClick={() => { const t = planText(band, plan); if (navigator.share) void navigator.share({ title: 'Hawa Sahi plan', text: t }).catch(() => undefined); else void copyText(t).then(ok => setAiNote(ok ? 'Plan copied. Paste it into WhatsApp.' : 'Could not share.')); }}>Share</button><button type="button" className="ap-ghost" onClick={() => { window.open('https://wa.me/?text=' + encodeURIComponent(planText(band, plan)), '_blank', 'noopener'); }}>WhatsApp</button><button type="button" className="ap-ghost" onClick={() => { const u = URL.createObjectURL(new Blob([buildIcs(band, plan)], { type: 'text/calendar' })); const l = document.createElement('a'); l.href = u; l.download = 'hawa-sahi-plan.ics'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); setAiNote('Calendar file downloaded. Open it to add today\'s plan with 10-minute reminders.'); }}>Add to calendar</button><button type="button" className="ap-ghost" onClick={() => { const e: Entry = { d: todayStr(), band: band.i, changed: sum.moved + sum.swapped + sum.trimmed, kept: sum.kept, locked: sum.locked }; saveDiary([e, ...diary.filter(x => x.d !== e.d)].slice(0, 60)); setAiNote('Saved to your diary on this device.'); }}>Save to diary</button><button type="button" className="ap-ghost" onClick={() => window.print()}>Print</button><button type="button" className="ap-ghost" onClick={() => { setText(''); setBand(null); setReading(''); setActs([]); setBuilt(false); setDone({}); setAiNote(''); go('day'); }}>Start over</button>{aiOn && <button type="button" className="ap-ghost" disabled={busy} onClick={() => { void reword(); }}>Reword with Gemini</button>}</div>
                 {aiNote && <p className="ap-stamp" role="status">{aiNote}</p>}
                 <div className="ap-rows">{plan.map(p => <Row key={p.id} p={p} onLock={toggleLock} />)}</div>
                 {plan.length === 0 && <p className="ap-fine">I couldn't find any activities. Add a time and a line per activity.</p>}
                 <details className="ap-edit"><summary>Fix how I read your day</summary>
                     <p className="ap-fine">The plan updates as you edit. Lock what can't move and it plans around it.</p>
                     {acts.map(a => <div className="hs-edit" key={a.id}>
-                        <input type="time" className="ap-in" value={toTime(a.minutes)} onChange={e => upd(a.id, { minutes: fromTime(e.target.value) })} aria-label="Time" />
-                        <input className="ap-in" value={a.text} onChange={e => upd(a.id, { text: e.target.value })} aria-label="Activity" />
-                        <select className="ap-in" value={a.cat} onChange={e => upd(a.id, { cat: e.target.value as Cat })} aria-label="Type">{(Object.keys(CAT_LABEL) as Cat[]).map(c => <option key={c} value={c}>{CAT_LABEL[c]}</option>)}</select>
-                        {(a.cat === 'commute') && <select className="ap-in" value={a.mode} onChange={e => upd(a.id, { mode: e.target.value as Activity['mode'] })} aria-label="Travel mode"><option value="two">Two-wheeler</option><option value="car">Car</option><option value="auto">Auto</option><option value="transit">Metro or bus</option><option value="walk">Walk</option><option value="none">Other</option></select>}
+                        <input type="time" className="ap-in" value={toTime(a.minutes)} onChange={e => upd(a.id, { minutes: fromTime(e.target.value) })} aria-label={`Time for ${a.text}`} />
+                        <input className="ap-in" value={a.text} onChange={e => upd(a.id, { text: e.target.value })} aria-label={`Activity name, ${a.text}`} />
+                        <select className="ap-in" value={a.cat} onChange={e => upd(a.id, { cat: e.target.value as Cat })} aria-label={`Type of ${a.text}`}>{(Object.keys(CAT_LABEL) as Cat[]).map(c => <option key={c} value={c}>{CAT_LABEL[c]}</option>)}</select>
+                        {(a.cat === 'commute') && <select className="ap-in" value={a.mode} onChange={e => upd(a.id, { mode: e.target.value as Activity['mode'] })} aria-label={`Travel mode for ${a.text}`}><option value="two">Two-wheeler</option><option value="car">Car</option><option value="auto">Auto</option><option value="transit">Metro or bus</option><option value="walk">Walk</option><option value="none">Other</option></select>}
                         <Check checked={a.locked} onChange={v => upd(a.id, { locked: v })}>Can't change</Check>
-                        <button type="button" className="hs-x" aria-label="Remove" onClick={() => setActs(x => x.filter(y => y.id !== a.id))}>×</button>
+                        <button type="button" className="hs-x" aria-label={`Remove ${a.text}`} onClick={() => setActs(x => x.filter(y => y.id !== a.id))}>×</button>
                         {a.guessed && <p className="ap-warn">I guessed am or pm here. Check the time.</p>}
                     </div>)}
                     <button type="button" className="ap-ghost" onClick={() => setActs(x => [...x, { id: `n${Date.now()}`, minutes: 12 * 60, text: 'New activity', cat: 'other' as Cat, mode: 'none' as Activity['mode'], locked: false }].sort((p, q) => p.minutes - q.minutes))}>Add an activity</button>
@@ -356,7 +360,7 @@ export function App() {
                 <h2 className="ap-h">Your data</h2>
                 <p className="ap-fine">Your day, band, household answers and diary are stored in this browser only. If Gemini is on, the routine text is sent to Google's free-tier Gemini API to be read. Turn it off on the Home page to keep everything in this tab.</p>
                 <h2 className="ap-h">Open source</h2>
-                <p className="ap-fine"><a href="https://github.com/swayamsgit/hawa-sahi" target="_blank" rel="noreferrer">github.com/swayamsgit/hawa-sahi</a>. Built for PromptWars Challenge 06, Urban Air Quality Assistant. Text font: Atkinson Hyperlegible (SIL OFL).</p>
+                <p className="ap-fine"><a href="https://github.com/swayamsgit/hawa-sahi" target="_blank" rel="noopener noreferrer">github.com/swayamsgit/hawa-sahi</a>. Built for PromptWars Challenge 06, Urban Air Quality Assistant. Text font: Atkinson Hyperlegible (SIL OFL).</p>
             </section>}
 
             {tab === 'home' && <section className="ap-sec">
@@ -369,9 +373,9 @@ export function App() {
                 <p className="ap-fine">Gemini reads messy plans into timed activities and can reword each explanation. It never sets the band, writes numbers, or decides what to change; the advisory rules do. It runs through Hawa Sahi's own server, so no key is needed. Your routine text goes to Google's free-tier Gemini API, which may use it to improve Google's products. Leave it off to keep everything in this tab.</p>
                 {aiOn ? <Check checked={useAI} onChange={setUseAI}>Use Gemini to read my day</Check> : <p className="ap-stamp" role="status">GenAI mode is off right now. The built-in reader is used and everything else works the same.</p>}
                 <h2 className="ap-h">Sources and honesty</h2>
-                <ul className="hs-list">{Object.entries(SOURCES).map(([k, x]) => <li key={k}><span className="hs-src">{k}</span> <a href={x.url} target="_blank" rel="noreferrer">{x.label}</a>. {x.what}</li>)}</ul>
+                <ul className="hs-list">{Object.entries(SOURCES).map(([k, x]) => <li key={k}><span className="hs-src">{k}</span> <a href={x.url} target="_blank" rel="noopener noreferrer">{x.label}</a>. {x.what}</li>)}</ul>
                 <p className="ap-fine">The band shown is the one you enter, ideally copied from an official National AQI source. Hawa Sahi cannot verify it, and does not compute, forecast or convert an AQI. It does not promise health outcomes or estimate how much any change helps.</p>
             </section>}
-        </div>
+        </main>
     </div>;
 }

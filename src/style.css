@@ -180,3 +180,10 @@ body{background:#eef3f0}
 .hs-hours{margin:10px 0}.hs-bars{display:flex;align-items:flex-end;gap:2px;height:84px;padding:6px;background:#f1f6f4;border-radius:14px}
 .hs-bars span{flex:1;border-radius:3px 3px 0 0;min-width:0}
 .hs-hours .hs-tl-scale{color:var(--mut)}
+
+/* Accessibility: skip link, focus targets and forced-colors support */
+.skip-link{position:absolute;left:8px;top:-60px;z-index:100;padding:12px 18px;background:#0f1f1b;color:#fff;border-radius:10px;font-weight:700;text-decoration:none}
+.skip-link:focus{top:8px;outline:3px solid #e8a23d;outline-offset:2px}
+.ap-main:focus,.ap-bar h1:focus{outline:none}
+.ap a:focus-visible,.ap summary:focus-visible,.ap-in:focus-visible,.ap-text:focus-visible,.hs-check input:focus-visible,.ap-nav button:focus-visible{outline:3px solid #e8a23d;outline-offset:2px}
+@media(forced-colors:active){.ap-chip,.hs-chip,.ap-bands button,.hs-tip{border:1px solid CanvasText}.ap-bands button.on{outline:3px solid Highlight}}
