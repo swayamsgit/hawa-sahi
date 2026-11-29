@@ -16,8 +16,9 @@ A family types its actual day in English or Hinglish. Hawa Sahi hands the same d
 - Shows indoor-air advice taken from the advisories.
 
 ## What it does not do
-- It does not fetch a live AQI. The band is typed or picked by the user.
-- It never calculates, forecasts, converts or invents an AQI, and it gives no health score. The summary shows counts of choices only.
+- The plan's band is always chosen by the user (from CPCB or any source they trust). The app never sets it for them.
+- The Now page separately fetches a modelled US AQI for a place (Open-Meteo, Copernicus CAMS model, grid cell, US EPA scale), with the data's own timestamp. This is not a CPCB station reading and is not India's National AQI. It is never converted and never changes the plan's band.
+- It gives no health score. The plan summary shows counts of choices only.
 - It is general guidance, not medical advice.
 - The Hinglish keyword reader is not exhaustive. The user can fix anything it gets wrong in the "How I read your day" rows.
 
@@ -36,6 +37,17 @@ The rules in `src/engine.ts` are written from these: category advice, avoiding m
 - Soft in-memory rate limits: 8 requests per IP per 10 minutes and 150 per day per server instance. These are not a hard global cap.
 - If the key is missing, the quota is used up or a call fails, the app falls back to the built-in reader and says so.
 - Model: `gemini-3.5-flash-lite`. The Gemini API free tier may use submitted text to improve Google's products, and the page says this next to the toggle. The deployment uses a key on a project with no billing account.
+
+## Prompt design (real prompts, `_worker.js`)
+Two fixed prompts, both asking for JSON only and treating user text as data.
+
+1. Read the routine. Example input: `shaam 5 baje kids ka cricket park mein`. The prompt gives the allowed categories and travel modes, says "Do not invent activities, times or numbers", and wraps the routine between `<<<ROUTINE` and `ROUTINE>>>` markers. Expected output: `[{"time":"17:00","text":"kids ka cricket park mein","cat":"outdoor","mode":"none","locked":false}]`. The server validates every field against a fixed schema.
+2. Reword explanations. The prompt asks for a calm-neighbour tone in the language style of a short family sample, "Do not add facts, numbers, medical claims or guarantees", and returns `{"id","why"}` per item. The server rejects a rewrite that changes a digit.
+
+The advisory rules, not the model, decide what moves.
+
+## Location
+On open, the app asks the browser for the device location (the browser's own permission prompt; the browser may use its location service). If allowed, the Now page loads that spot. If denied, unavailable or timed out, it uses the last city saved on the device, or asks the user to type a city. Coordinates are sent only to Open-Meteo to get the data and are not stored.
 
 ## Run it
 Needs Node 18 or newer.
