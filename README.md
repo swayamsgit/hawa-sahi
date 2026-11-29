@@ -47,7 +47,7 @@ Two fixed prompts, both asking for JSON only and treating user text as data.
 The advisory rules, not the model, decide what moves.
 
 ## Location
-On open, the app asks the browser for the device location (the browser's own permission prompt; the browser may use its location service). If allowed, the Now page loads that spot. If denied, unavailable or timed out, it uses the last city saved on the device, or asks the user to type a city. Coordinates are sent only to Open-Meteo to get the data and are not stored.
+On open, the app asks the browser for the device location (the browser's own permission prompt; the browser may use its location service). If allowed, the Now page loads that spot, labelled with rounded coordinates (about 1 km). If denied, unavailable or timed out, it uses the last city saved on the device, or asks the user to type a city. Coordinates are sent only to Open-Meteo to get the data and are not stored.
 
 ## Run it
 Needs Node 18 or newer.
@@ -58,11 +58,15 @@ npm run build        # writes dist/
 GEMINI_API_KEY=your_key npm start   # local server on http://localhost:8788; omit the key to run with AI off
 ```
 
+## Tests
+`npm test` runs four small checks on the rules engine (`test/engine.test.mjs`): Hinglish parsing, the six AQI bands, locked activities never moving, and every plan row carrying a reason. No network needed.
+
 ## Deploy (Cloudflare Pages, free)
 `dist/` is a Pages "advanced mode" bundle: `_worker.js` serves `/api/*` and static files. Upload the contents of `dist/` (direct upload or a zipped `dist`) to a Pages project, then add `GEMINI_API_KEY` as an encrypted secret and redeploy. Without the secret, `/api/status` returns `{"enabled":false}` and the app runs on the built-in reader.
 
 ## Layout
 - `src/engine.ts`: reader, classifier and rule-based replanner. No network, deterministic.
+- `test/engine.test.mjs`: engine tests.
 - `src/ai.ts`: client for the optional Gemini proxy.
 - `src/App.tsx`, `src/style.css`: interface.
 - `_worker.js`: Cloudflare Pages worker with the Gemini proxy and its safeguards.
