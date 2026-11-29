@@ -155,7 +155,7 @@ export function App() {
             const from = Math.max(0, ht.findIndex(x => x >= (c.time || '').slice(0, 13)));
             const hours = ht.slice(from, from + 24).map((t, i) => ({ t, v: hv[from + i] as number })).filter(x => x.v != null);
             setLive({ place: [pl.name, pl.admin1, pl.country].filter(Boolean).join(', '), at: w.time || c.time || '', aqi: c.us_aqi ?? null, pm25: c.pm2_5 ?? null, pm10: c.pm10 ?? null, temp: w.temperature_2m ?? null, feels: w.apparent_temperature ?? null, hum: w.relative_humidity_2m ?? null, wind: w.wind_speed_10m ?? null, code: w.weather_code ?? null, hours });
-            if (pl.name !== 'Your location') { try { localStorage.setItem('hs-city', pl.name); } catch { /* ignore */ } }
+            if (!pl.name.startsWith('Your location')) { try { localStorage.setItem('hs-city', pl.name); } catch { /* ignore */ } }
         } catch (e) { setLive(null); setLiveErr(`Could not load live data (${(e as Error).message}). Check your connection and try again.`); }
         setLiveBusy(false);
     };
@@ -172,7 +172,7 @@ export function App() {
     const myLoc = () => {
         if (!navigator.geolocation) { setLiveErr('Location is not available in this browser.'); return; }
         setLiveBusy(true); setLiveErr('');
-        navigator.geolocation.getCurrentPosition(p => { void loadPlace({ name: 'Your location', latitude: p.coords.latitude, longitude: p.coords.longitude }); }, () => { setLiveErr('Location permission was not given. Type a city instead.'); setLiveBusy(false); }, { timeout: 10000 });
+        navigator.geolocation.getCurrentPosition(p => { void loadPlace({ name: `Your location (${p.coords.latitude.toFixed(2)}, ${p.coords.longitude.toFixed(2)})`, latitude: p.coords.latitude, longitude: p.coords.longitude }); }, () => { setLiveErr('Location permission was not given. Type a city instead.'); setLiveBusy(false); }, { timeout: 10000 });
     };
     const autoRef = React.useRef(false);
     useEffect(() => {
@@ -182,7 +182,7 @@ export function App() {
         if (!navigator.geolocation) { if (saved) void findCity(); return; }
         setLiveBusy(true); setLiveErr('');
         navigator.geolocation.getCurrentPosition(
-            p => { void loadPlace({ name: 'Your location', latitude: p.coords.latitude, longitude: p.coords.longitude }); },
+            p => { void loadPlace({ name: `Your location (${p.coords.latitude.toFixed(2)}, ${p.coords.longitude.toFixed(2)})`, latitude: p.coords.latitude, longitude: p.coords.longitude }); },
             () => { setLiveBusy(false); if (saved) { void findCity(); } else { setLiveErr('Location is off or was not allowed, so type a city below.'); } },
             { timeout: 10000, maximumAge: 600000 });
     });
@@ -262,6 +262,7 @@ export function App() {
                 {liveErr && <p className="ap-warn" role="alert">{liveErr}</p>}
                 {live && <>
                     <p className="ap-stamp"><b>{live.place}</b>. Local time of data: {live.at.replace('T', ' ')}.</p>
+                    {live.place.startsWith('Your location') && <p className="ap-stamp">Picked from your device location, rounded to about 1 km. Wrong spot? Type a different city above.</p>}
                     <div className="hs-now">
                         {live.aqi != null && <div className="big" style={{ ['--bc' as string]: BAND_COLOR[Number(usCat(live.aqi)[1])] }}><b>US AQI {Math.round(live.aqi)}</b><span>{usCat(live.aqi)[0]} on the US EPA scale. PM2.5 {live.pm25 ?? '-'} µg/m³, PM10 {live.pm10 ?? '-'} µg/m³.</span></div>}
                         {live.temp != null && <div><b>{Math.round(live.temp)}°C</b><span>Temperature{live.feels != null ? `, feels like ${Math.round(live.feels)}°C` : ''}</span></div>}
