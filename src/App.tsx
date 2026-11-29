@@ -155,7 +155,7 @@ export function App() {
             const from = Math.max(0, ht.findIndex(x => x >= (c.time || '').slice(0, 13)));
             const hours = ht.slice(from, from + 24).map((t, i) => ({ t, v: hv[from + i] as number })).filter(x => x.v != null);
             setLive({ place: [pl.name, pl.admin1, pl.country].filter(Boolean).join(', '), at: w.time || c.time || '', aqi: c.us_aqi ?? null, pm25: c.pm2_5 ?? null, pm10: c.pm10 ?? null, temp: w.temperature_2m ?? null, feels: w.apparent_temperature ?? null, hum: w.relative_humidity_2m ?? null, wind: w.wind_speed_10m ?? null, code: w.weather_code ?? null, hours });
-            try { localStorage.setItem('hs-city', pl.name); } catch { /* ignore */ }
+            if (pl.name !== 'Your location') { try { localStorage.setItem('hs-city', pl.name); } catch { /* ignore */ } }
         } catch (e) { setLive(null); setLiveErr(`Could not load live data (${(e as Error).message}). Check your connection and try again.`); }
         setLiveBusy(false);
     };
@@ -175,7 +175,17 @@ export function App() {
         navigator.geolocation.getCurrentPosition(p => { void loadPlace({ name: 'Your location', latitude: p.coords.latitude, longitude: p.coords.longitude }); }, () => { setLiveErr('Location permission was not given. Type a city instead.'); setLiveBusy(false); }, { timeout: 10000 });
     };
     const autoRef = React.useRef(false);
-    useEffect(() => { if (tab === 'now' && !autoRef.current && city.trim().length > 1 && !live) { autoRef.current = true; void findCity(); } });
+    useEffect(() => {
+        if (autoRef.current || live) return;
+        autoRef.current = true;
+        const saved = city.trim().length > 1;
+        if (!navigator.geolocation) { if (saved) void findCity(); return; }
+        setLiveBusy(true); setLiveErr('');
+        navigator.geolocation.getCurrentPosition(
+            p => { void loadPlace({ name: 'Your location', latitude: p.coords.latitude, longitude: p.coords.longitude }); },
+            () => { setLiveBusy(false); if (saved) { void findCity(); } else { setLiveErr('Location is off or was not allowed, so type a city below.'); } },
+            { timeout: 10000, maximumAge: 600000 });
+    });
     const [done, setDone] = useState<Record<number, boolean>>({});
     const [aiNote, setAiNote] = useState('');
     const [busy, setBusy] = useState(false);
