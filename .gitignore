@@ -3,3 +3,5 @@ dist/
 .env
 *.zip
 test/.engine.mjs
+test/.build
+test/.engine.mjs

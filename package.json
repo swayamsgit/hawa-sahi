@@ -3,10 +3,13 @@
   "version": "1.0.0",
   "description": "Replan a family's day around today's air quality band. PromptWars Challenge 06.",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "typecheck": "tsc -p .",
     "start": "node build.mjs && node serve.mjs",
-    "test": "node --test test/engine.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include='test/.build/engine.js' --test-coverage-include='test/.build/util.js' --test-coverage-include='worker/*.mjs' --test-coverage-include='_worker.js' test/*.test.mjs"
   },
   "dependencies": {
     "@types/react": "^19.3.3",

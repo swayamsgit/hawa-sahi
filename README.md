@@ -33,7 +33,7 @@ The rules in `src/engine.ts` are written from these: category advice, avoiding m
 - Gemini only reads and rewords. It never chooses the band, writes numbers or decides what to change. The advisory rules do that.
 - Two jobs: (1) turn the routine text into timed activities, (2) reword each explanation in the family's own voice.
 - The browser calls same-origin `/api/status`, `/api/read` and `/api/explain`. The key lives only on the server as the `GEMINI_API_KEY` secret. No key is typed into or stored by the page.
-- The server uses fixed prompts, treats the routine as data, caps the request body at 8 KB, checks that the request Origin matches the host, validates every field against a fixed schema, repeats are dropped only when the minute and label are identical, and rejects any rewrite that changes a digit.
+- The server uses fixed prompts, treats the routine as data, caps the request body at 8 KB, requires a JSON content type, checks that the request Origin matches the host (a malformed Origin is refused), validates every field against a fixed schema, repeats are dropped only when the minute and label are identical, and rejects any rewrite that changes a digit.
 - Soft in-memory rate limits: 8 requests per IP per 10 minutes and 150 per day per server instance. These are not a hard global cap.
 - If the key is missing, the quota is used up or a call fails, the app falls back to the built-in reader and says so.
 - Model: `gemini-3.5-flash-lite`. The Gemini API free tier may use submitted text to improve Google's products, and the page says this next to the toggle. The deployment uses a key on a project with no billing account.
@@ -59,17 +59,29 @@ GEMINI_API_KEY=your_key npm start   # local server on http://localhost:8788; omi
 ```
 
 ## Tests
-`npm test` runs four small checks on the rules engine (`test/engine.test.mjs`): Hinglish parsing, the six AQI bands, locked activities never moving, and every plan row carrying a reason. No network needed.
+```
+npm test            # 90 tests, no network, about a second
+npm run typecheck   # tsc --noEmit, strict
+npm run coverage    # same tests with Node's built-in coverage
+```
+- `test/engine.test.mjs`: the rules engine. Every AQI band edge, the Hinglish reader (am/pm, day words, splitting, guessed times), every activity category at every band, vulnerable and biomass households, locks never moving, batching of errands, and invariants checked over all 6 bands and 4 household types (every row has a reason and a known source, input is never mutated).
+- `test/worker.test.mjs`: the Gemini proxy with the model call stubbed. Origin and content-type checks, body size caps, rate limits and their reset, rejection of rewrites that change a digit, bad or empty model output returning a clean 502, the key only ever in a header, and the 404, 405, 413, 415, 429, 503 paths.
+- `test/util.test.mjs`: time helpers, US AQI labels, the shared plan text and the .ics export (escaping, reminders, unique ids).
+- `test/app.test.mjs`: server-renders the interface and checks the landmarks, skip link, labels, hidden decorative icons and safe external links.
+
+Measured with `npm run coverage` on the engine, helpers and worker modules: 100% of lines and functions, about 96% of branches. The React interface (`src/App.tsx`) is checked only by the render test above, not by browser tests, so interaction flows were checked by hand.
 
 ## Deploy (Cloudflare Pages, free)
-`dist/` is a Pages "advanced mode" bundle: `_worker.js` serves `/api/*` and static files. Upload the contents of `dist/` (direct upload or a zipped `dist`) to a Pages project, then add `GEMINI_API_KEY` as an encrypted secret and redeploy. Without the secret, `/api/status` returns `{"enabled":false}` and the app runs on the built-in reader.
+`dist/` is a Pages "advanced mode" bundle: `_worker.js` (bundled from `worker/handler.mjs` by `npm run build`) serves `/api/*` and static files. Upload the contents of `dist/` (direct upload or a zipped `dist`) to a Pages project, then add `GEMINI_API_KEY` as an encrypted secret and redeploy. Without the secret, `/api/status` returns `{"enabled":false}` and the app runs on the built-in reader.
 
 ## Layout
 - `src/engine.ts`: reader, classifier and rule-based replanner. No network, deterministic.
 - `test/engine.test.mjs`: engine tests.
 - `src/ai.ts`: client for the optional Gemini proxy.
 - `src/App.tsx`, `src/style.css`: interface.
-- `_worker.js`: Cloudflare Pages worker with the Gemini proxy and its safeguards.
+- `_worker.js`: Pages worker entry. `worker/handler.mjs`: the Gemini proxy, validation and rate limits as testable functions.
+- `src/util.ts`: pure interface helpers (plan text, calendar file, time conversion).
+- `security-headers.mjs`: Content Security Policy and other response headers written to `dist/_headers` and mirrored by `serve.mjs`.
 - `build.mjs`, `serve.mjs`, `index.html`: build and local server.
 - `src/fonts/`: Noto Serif Display and Noto Sans, self-hosted under the SIL Open Font License 1.1. License texts and copyright notices are in `src/fonts/OFL-NotoSans.txt` and `src/fonts/OFL-NotoSerifDisplay.txt`; see `src/fonts/FONTS.md`. The license covers the font files only.
 
@@ -79,3 +91,8 @@ GEMINI_API_KEY=your_key npm start   # local server on http://localhost:8788; omi
 - **Bands**, **Diary** (plans saved on-device) and **About** pages.
 - Add the plan to a calendar (.ics with 10 minute reminders), share on WhatsApp, two more sample days.
 - New body font (Atkinson Hyperlegible), small wind loading animation, sticky sidebar fix.
+
+## Security and accessibility notes
+- Static files are served with a Content Security Policy (scripts from the site only, connections only to the site and the three Open-Meteo hosts, no framing, no plugins), `nosniff`, no referrer, `X-Frame-Options: DENY` and a Permissions-Policy that allows only the geolocation prompt. API responses are uncached and `nosniff`. Upstream errors are never passed to the browser.
+- The page has a skip link, a `main` landmark, a focus move to the page heading and a page title that change with each section, visible focus rings, contextual labels on the edit rows, hidden decorative icons, Escape to close the More sheet, and reduced-motion and forced-colors styles.
+- Limits: the rate limits are per server instance, the Hinglish reader is keyword based, and the modelled US AQI is not India's National AQI.
